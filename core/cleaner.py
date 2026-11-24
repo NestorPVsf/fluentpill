@@ -317,7 +317,7 @@ def _apply_length_guard(
     try:
         second = retry(_RETRY_NOTICE)
     except Exception as e:  # the guard must never block the paste
-        print(f"[cleaner] length-guard retry FAILED: {e}")
+        print(f"[cleaner] length-guard retry FAILED: {type(e).__name__}")
     best, best_ratio = polished, ratio
     if second:
         r2 = _word_chars(second) / expected
@@ -495,7 +495,7 @@ def _strip_phantom_phrases(text: str) -> str:
 
     # Pass 1 — whole-text phantom
     if _is_phantom(norm_full):
-        print(f"[cleaner] pre-clean stripped whole-text phantom phrase: {text!r}")
+        print("[cleaner] pre-clean stripped whole-text phantom phrase")
         return ""
 
     # Pass 2 — leading/trailing sentence phantom.
@@ -512,7 +512,7 @@ def _strip_phantom_phrases(text: str) -> str:
     # Trim leading sentences that are phantoms
     while sentences:
         if _is_phantom(_normalize_for_phantom(sentences[0])):
-            print(f"[cleaner] pre-clean stripped leading phantom phrase: {sentences[0]!r}")
+            print("[cleaner] pre-clean stripped leading phantom phrase")
             sentences.pop(0)
             changed = True
         else:
@@ -521,7 +521,7 @@ def _strip_phantom_phrases(text: str) -> str:
     # Trim trailing sentences that are phantoms
     while sentences:
         if _is_phantom(_normalize_for_phantom(sentences[-1])):
-            print(f"[cleaner] pre-clean stripped trailing phantom phrase: {sentences[-1]!r}")
+            print("[cleaner] pre-clean stripped trailing phantom phrase")
             sentences.pop()
             changed = True
         else:
@@ -808,7 +808,7 @@ def _call_openai(
         return cleaned
     except Exception as e:
         duration_ms = int((time.monotonic() - t0) * 1000)
-        print(f"[cleaner] provider=openai FAILED ({duration_ms}ms): {e}")
+        print(f"[cleaner] provider=openai FAILED ({duration_ms}ms): {type(e).__name__}")
         return None
 
 
@@ -852,7 +852,7 @@ def _call_gemini(
         return cleaned
     except Exception as e:
         duration_ms = int((time.monotonic() - t0) * 1000)
-        print(f"[cleaner] provider=gemini FAILED ({duration_ms}ms): {e}")
+        print(f"[cleaner] provider=gemini FAILED ({duration_ms}ms): {type(e).__name__}")
         return None
 
 
@@ -914,5 +914,5 @@ def _call_groq(
                 "[cleaner] provider=groq disabled for this session: account TPM "
                 "limit is below the cleaner prompt size (upgrade tier to re-enable)"
             )
-        print(f"[cleaner] provider=groq FAILED ({duration_ms}ms): {e}")
+        print(f"[cleaner] provider=groq FAILED ({duration_ms}ms): {type(e).__name__}")
         return None

@@ -12,6 +12,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import config  # noqa: E402
 from db.database import TranscriptionDB  # noqa: E402
 from web.server import app  # noqa: E402
 
@@ -35,6 +36,8 @@ def main():
     db_arg, port = sys.argv[1], int(sys.argv[2])
     tmp = tempfile.mkdtemp(prefix="fp-preview-")
     path = os.path.join(tmp, "preview.db")
+    # The caller explicitly chose a database copy or synthetic history.
+    config.SAVE_DICTATION_LOG = True
     if "--seed" in sys.argv:
         db = TranscriptionDB(path)
         for _ in range(9):

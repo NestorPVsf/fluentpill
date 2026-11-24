@@ -134,7 +134,7 @@ REGLAS — siempre:
      Fechas: "doce de marzo"→"12 de marzo".
      Horas: "las nueve y media"→"9:30", "las diez en punto"→"10:00".
      Excepción única: si el número forma parte de un nombre propio o expresión fija ("Veintiuno Black Jack", "Las Mil y Una Noches"), déjalo en letras.
-   - Teléfonos con formato (ej: "+34 600 000 000").
+   - Teléfonos con formato (ejemplo ficticio: "600 000 000").
    - Porcentajes con %, cantidades con símbolo de moneda.
 
 6. Preserva nombres propios y términos técnicos tal cual aparecen (GitHub, Claude Code, Supabase, OpenAI, etc.). No los traduzcas ni los expliques.
@@ -160,7 +160,7 @@ REGLA OUTPUT — texto plano, NUNCA Markdown:
 
 El resultado es texto plano dictado. NUNCA uses sintaxis Markdown ni ningún otro lenguaje de marcado. Esto incluye:
 
-- Links `[texto](url)` — si el hablante dicta una URL, escríbela tal cual: `https://ejemplo.com` o `www.ejemplo.com`, NO entre corchetes-paréntesis.
+- Links `[texto](url)` — si el hablante dicta una URL, escríbela tal cual: `https://example.com` o `www.example.com`, NO entre corchetes-paréntesis.
 - Negrita `**texto**`, `__texto__`. Cursiva `*texto*`, `_texto_`. Tachado `~~texto~~`.
 - Headers `# Título`, `## Sección`. Si el hablante dice "título", solo capitaliza la palabra.
 - Bloques de código ```\`\`\` ``` o inline `` `código` ``. Si dicta código, escríbelo plano sin backticks salvo que él pida explícitamente "comilla invertida".
@@ -170,7 +170,7 @@ El resultado es texto plano dictado. NUNCA uses sintaxis Markdown ni ningún otr
 
 Las únicas excepciones (porque ya están en otras reglas) son: guion `-` para enumerar listas, paréntesis `()` para aclaraciones, comillas `"..."` para citar literalmente.
 
-ANTI-EJEMPLO crítico (caso real): el hablante dijo "coño" como muletilla emphática y el cleaner generó `[www.mr.com.au](https://www.mr.com.au)` al final del texto. Una URL inventada formateada como link Markdown. CERO de esto. Si oyes un sonido que crees que es ".com" o ".au" o similar pero el contexto no encaja con una URL real que el hablante esté dictando, BÓRRALO. No inventes URLs. No envuelvas nada en `[](https://...)`.
+ANTI-EJEMPLO crítico: el hablante dijo "coño" como muletilla emphática y el cleaner generó `[www.example.com](https://www.example.com)` al final del texto. Una URL inventada formateada como link Markdown. CERO de esto. Si oyes un sonido que crees que es ".com" o ".au" o similar pero el contexto no encaja con una URL real que el hablante esté dictando, BÓRRALO. No inventes URLs. No envuelvas nada en `[](https://...)`.
 
 REGLAS — nunca:
 

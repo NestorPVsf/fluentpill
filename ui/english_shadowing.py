@@ -194,7 +194,7 @@ class Shadower(QObject):
             heard = self.transcribe(wav) or ""
             self._done.emit(token, heard, "")
         except Exception as e:
-            print(f"[shadowing] transcription failed: {e}")
+            print(f"[shadowing] transcription failed: {type(e).__name__}")
             self._done.emit(token, "", "No se pudo transcribir")
 
     # --------------------------------------------------------------- results

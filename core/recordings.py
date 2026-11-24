@@ -5,16 +5,16 @@ whether a missed word was caused by the microphone or by Whisper.  All functions
 are fully defensive: they catch every exception and never raise, so a disk error
 cannot block the transcription pipeline.
 
-Enable/disable via SAVE_RECORDINGS env var (default: true).
+Enable via SAVE_RECORDINGS=true (off by default).
 Retention is controlled by RECORDINGS_RETENTION_HOURS (default: 24).
 """
 
 import os
-import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
+from config import SAVE_RECORDINGS
 from core.lifecycle import appdata_dir
 
 
@@ -47,11 +47,13 @@ def save_recording(wav_bytes: bytes) -> "Path | None":
     The filename uses a sortable, human-readable timestamp:
         YYYY-MM-DD_HH-MM-SS_microseconds.wav
 
-    Returns the saved Path, or None if any error occurred. Callers that only
+    Returns the saved Path, or None if saving is disabled or fails. Callers that only
     need the filename (e.g. to store alongside a DB row) should use
     `dest.name` — never store the full path (machine-local, and the dir
     layout is an implementation detail of this module).
     """
+    if not SAVE_RECORDINGS:
+        return None
     try:
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
         dest = recordings_dir() / f"{timestamp}.wav"

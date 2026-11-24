@@ -91,19 +91,19 @@ def _request_audio(text: str, cfg: dict) -> bytes:
     except Exception as e:
         name = type(e).__name__.lower()
         offline = any(k in name for k in ("connect", "timeout", "network"))
-        raise TtsError(f"{type(e).__name__}: {e}",
+        raise TtsError(type(e).__name__,
                        "Sin conexión" if offline else "No se pudo generar el audio") from e
     if resp.status_code != 200:
         hint = {400: "Revisa la clave de Gemini", 401: "Revisa la clave de Gemini",
                 403: "Revisa la clave de Gemini", 429: "Límite de Gemini alcanzado"
                 }.get(resp.status_code, "No se pudo generar el audio")
-        raise TtsError(f"HTTP {resp.status_code}: {str(resp.text)[:200]}", hint)
+        raise TtsError(f"HTTP {resp.status_code}", hint)
     try:
         return _extract_audio(resp.json())
     except TtsError:
         raise
     except Exception as e:
-        raise TtsError(f"bad response: {type(e).__name__}: {e}") from e
+        raise TtsError(f"bad response: {type(e).__name__}") from e
 
 
 def _to_wav(audio: bytes) -> bytes:

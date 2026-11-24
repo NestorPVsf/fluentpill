@@ -17,8 +17,14 @@ REM reliably, gone the moment the em-dash was swapped for "--". Suspected
 REM cause: the child powershell.exe process shifts the shared console's
 REM active code page, so cmd.exe decodes the batch file's remaining UTF-8
 REM bytes differently once it resumes reading past that point.)
-set "FLUENTPILL_PYTHONW=%~dp0venv\Scripts\pythonw.exe"
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"name='pythonw.exe'\" | Where-Object { $_.ExecutablePath -eq $env:FLUENTPILL_PYTHONW } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>&1
+set "FLUENTPILL_PYTHONW=%~dp0.venv\Scripts\pythonw.exe"
+set "FLUENTPILL_LEGACY_PYTHONW=%~dp0venv\Scripts\pythonw.exe"
+if not exist "%FLUENTPILL_PYTHONW%" set "FLUENTPILL_PYTHONW=%FLUENTPILL_LEGACY_PYTHONW%"
+if not exist "%FLUENTPILL_PYTHONW%" (
+    echo ERROR: crea el entorno .venv siguiendo el README.
+    exit /b 1
+)
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"name='pythonw.exe'\" | Where-Object { $_.ExecutablePath -in @($env:FLUENTPILL_PYTHONW, $env:FLUENTPILL_LEGACY_PYTHONW) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>&1
 REM A manual/scripted start means the user wants fluentpill running again -- clear
 REM the "stopped on purpose" marker so fluentpill-watchdog.ps1 doesn't skip a
 REM later relaunch check thinking this is still an intentional stop. main.py
@@ -36,5 +42,5 @@ REM detection/kill above never relied on this: it already matches on
 REM pythonw.exe's own resolved ExecutablePath, which is absolute no matter
 REM how main.py's argument reads.
 REM Logs go to the fluentpill folder under the user's local app data (set inside
-REM main.py). For live logs, run: venv\Scripts\python.exe main.py
-start "" venv\Scripts\pythonw.exe "%~dp0main.py"
+REM main.py). For live logs, run: .venv\Scripts\python.exe main.py
+start "" "%FLUENTPILL_PYTHONW%" "%~dp0main.py"

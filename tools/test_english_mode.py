@@ -68,6 +68,7 @@ assert r["corrected"] == ORIG, r  # exception swallowed
 
 # --- 2/3. DB: migration on an old database, save and read ---------------------
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+    config.SAVE_DICTATION_LOG = True
     path = os.path.join(d, "old.db")
     with sqlite3.connect(path) as c:  # pre-feature schema: only transcriptions, no extra columns
         c.execute("CREATE TABLE transcriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL,"

@@ -1,4 +1,5 @@
 import sqlite3
+import config
 from config import DB_PATH
 
 
@@ -73,7 +74,7 @@ class TranscriptionDB:
             """)
 
             # English practice mode: one row per correction, linked to the
-            # transcription it came from (nullable if the save failed).
+            # transcription it came from.
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS english_corrections (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -97,14 +98,20 @@ class TranscriptionDB:
                 )
             """)
 
+    # These history tables contain dictated text or extracts from it. Keep
+    # them queryable with the same schema, but hide history and skip writes
+    # when disabled. English practice still gives live feedback, and manual
+    # vocabulary entries remain available to the transcriber.
     def insert_english_shadowing(self, target: str, heard: str, score: int) -> None:
+        if not config.SAVE_DICTATION_LOG:
+            return
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("INSERT INTO english_shadowing (target, heard, score) VALUES (?, ?, ?)",
                          (target, heard, int(score)))
 
     def insert_english_corrections(self, transcription_id, corrections: list, upgrade: str = "") -> int:
         """Store the corrections of one English dictation. Returns rows written."""
-        if not corrections:
+        if not config.SAVE_DICTATION_LOG or not corrections:
             return 0
         with sqlite3.connect(self.db_path) as conn:
             conn.executemany(
@@ -116,6 +123,8 @@ class TranscriptionDB:
 
     def get_english_corrections(self, limit: int = 100, since: str = None) -> list:
         """Newest first. `since` is an ISO date/time ('2026-10-20' or '2026-10-20 08:00:00')."""
+        if not config.SAVE_DICTATION_LOG:
+            return []
         sql = "SELECT * FROM english_corrections"
         args: list = []
         if since:
@@ -144,13 +153,15 @@ class TranscriptionDB:
         if days:
             since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
         rows = self.get_english_corrections(limit=100000, since=since)  # newest first
-        with sqlite3.connect(self.db_path) as conn:
-            sql = "SELECT COUNT(*) FROM transcriptions WHERE language = 'en'"
-            args: list = []
-            if since:
-                sql += " AND created_at >= ?"
-                args.append(since)
-            dictations = conn.execute(sql, args).fetchone()[0]
+        dictations = 0
+        if config.SAVE_DICTATION_LOG:
+            with sqlite3.connect(self.db_path) as conn:
+                sql = "SELECT COUNT(*) FROM transcriptions WHERE language = 'en'"
+                args: list = []
+                if since:
+                    sql += " AND created_at >= ?"
+                    args.append(since)
+                dictations = conn.execute(sql, args).fetchone()[0]
 
         by_type: dict = {}
         groups: dict = {}
@@ -181,7 +192,9 @@ class TranscriptionDB:
                model: str = "whisper-large-v3-turbo",
                raw_text: str = None, was_cleaned: bool = False,
                app_name: str = None, app_category: str = None,
-               audio_path: str = None) -> int:
+               audio_path: str = None) -> int | None:
+        if not config.SAVE_DICTATION_LOG:
+            return None
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
                 "INSERT INTO transcriptions (text, language, duration_seconds, model, raw_text, was_cleaned, app_name, app_category, audio_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -190,6 +203,8 @@ class TranscriptionDB:
             return cursor.lastrowid
 
     def get_by_id(self, transcription_id: int) -> dict | None:
+        if not config.SAVE_DICTATION_LOG:
+            return None
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute(
@@ -200,6 +215,8 @@ class TranscriptionDB:
     def update_model_and_texts(self, transcription_id: int, text: str, raw_text: str,
                                model: str, was_cleaned: bool = False) -> bool:
         """Used by the dashboard's re-transcribe action."""
+        if not config.SAVE_DICTATION_LOG:
+            return False
         with sqlite3.connect(self.db_path) as conn:
             cur = conn.execute(
                 "UPDATE transcriptions SET text = ?, raw_text = ?, model = ?, was_cleaned = ? WHERE id = ?",
@@ -209,6 +226,8 @@ class TranscriptionDB:
 
     def update_texts(self, transcription_id: int, text: str = None, raw_text: str = None) -> bool:
         """Update text and/or raw_text for an existing row. Returns True if a row was changed."""
+        if not config.SAVE_DICTATION_LOG:
+            return False
         fields = {}
         if text is not None:
             fields["text"] = text
@@ -226,6 +245,8 @@ class TranscriptionDB:
             return cur.rowcount > 0
 
     def get_recent(self, limit: int = 20) -> list:
+        if not config.SAVE_DICTATION_LOG:
+            return []
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
@@ -235,6 +256,8 @@ class TranscriptionDB:
             return [dict(row) for row in rows]
 
     def search(self, query: str, limit: int = 20) -> list:
+        if not config.SAVE_DICTATION_LOG:
+            return []
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
@@ -244,6 +267,8 @@ class TranscriptionDB:
             return [dict(row) for row in rows]
 
     def count(self) -> int:
+        if not config.SAVE_DICTATION_LOG:
+            return 0
         with sqlite3.connect(self.db_path) as conn:
             return conn.execute("SELECT COUNT(*) FROM transcriptions").fetchone()[0]
 
@@ -257,10 +282,12 @@ class TranscriptionDB:
         """
         from datetime import datetime, timezone
 
-        with sqlite3.connect(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT text, duration_seconds, created_at FROM transcriptions"
-            ).fetchall()
+        rows = []
+        if config.SAVE_DICTATION_LOG:
+            with sqlite3.connect(self.db_path) as conn:
+                rows = conn.execute(
+                    "SELECT text, duration_seconds, created_at FROM transcriptions"
+                ).fetchall()
 
         total_words = 0
         total_seconds = 0.0
@@ -344,6 +371,8 @@ class TranscriptionDB:
         is simply returned as-is. Samples are stored only on first insert
         (kept as the earliest, most legible context) and never overwritten.
         """
+        if not config.SAVE_DICTATION_LOG:
+            return {}
         word = word.strip()
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
@@ -367,6 +396,8 @@ class TranscriptionDB:
             return {"word": word, "times_seen": 1, "status": "pending"}
 
     def get_vocab_candidates(self, status: str = "pending", limit: int = 100) -> list[dict]:
+        if not config.SAVE_DICTATION_LOG:
+            return []
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
@@ -377,6 +408,8 @@ class TranscriptionDB:
             return [dict(row) for row in rows]
 
     def set_vocab_candidate_status(self, word: str, status: str) -> bool:
+        if not config.SAVE_DICTATION_LOG:
+            return False
         with sqlite3.connect(self.db_path) as conn:
             cur = conn.execute(
                 "UPDATE vocab_candidates SET status = ? WHERE word = ?",
@@ -385,6 +418,8 @@ class TranscriptionDB:
             return cur.rowcount > 0
 
     def count_vocab_candidates(self, status: str = "pending") -> int:
+        if not config.SAVE_DICTATION_LOG:
+            return 0
         with sqlite3.connect(self.db_path) as conn:
             row = conn.execute(
                 "SELECT COUNT(*) FROM vocab_candidates WHERE status = ?", (status,)

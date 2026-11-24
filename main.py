@@ -66,7 +66,7 @@ def _ts() -> str:
     """
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QMessageBox
 from PyQt6.QtCore import Qt, QObject, QTimer, pyqtSignal, pyqtSlot
 
 
@@ -115,18 +115,14 @@ class FluentpillApp(QObject):
     refinement_done = pyqtSignal(str, str)
     refinement_error = pyqtSignal(str)
 
-    def __init__(self):
+    def __init__(self, transcriber):
         super().__init__()
         # Fast UI initialization
         self.pill = PillWidget()
-        from config import REFINE_ENABLED
-        # PreviewWidget only ever opens after a refine completes, so it's
-        # unreachable with refine off — one flag gates both (2026-08-25),
-        # not two. Left as None (not just unconstructed-and-forgotten) so
-        # every use site below can do an explicit `if self.refine_widget:`
-        # instead of an AttributeError waiting to happen.
-        self.refine_widget = RefineWidget() if REFINE_ENABLED else None
-        self.preview_widget = PreviewWidget() if REFINE_ENABLED else None
+        from config import GEMINI_API_KEY, REFINE_ENABLED
+        can_refine = REFINE_ENABLED and bool(GEMINI_API_KEY)
+        self.refine_widget = RefineWidget() if can_refine else None
+        self.preview_widget = PreviewWidget() if can_refine else None
         if self.refine_widget is not None:
             self.refine_widget.refine_requested.connect(self._on_refine_requested, Qt.ConnectionType.QueuedConnection)
         if self.preview_widget is not None:
@@ -144,7 +140,7 @@ class FluentpillApp(QObject):
 
         # Placeholders for deferred components
         self.recorder = None
-        self.transcriber = None
+        self.transcriber = transcriber
         self.db = None
         self.hotkey = None
         self.dictionary = None
@@ -236,7 +232,6 @@ class FluentpillApp(QObject):
     def _deferred_setup(self):
         # Lazy load heavy modules
         from core.recorder import AudioRecorder
-        from core.transcriber import Transcriber
         from core.hotkey import HotkeyListener
         from core.dictionary import Dictionary
         from db.database import TranscriptionDB
@@ -245,7 +240,6 @@ class FluentpillApp(QObject):
         self.db = TranscriptionDB()
         self.dictionary = Dictionary(self.db)
         self.recorder = AudioRecorder()
-        self.transcriber = Transcriber()
         # Feed learned vocabulary to Whisper for better accuracy
         self.transcriber.set_whisper_prompt(self.dictionary.whisper_prompt())
         self.hotkey = HotkeyListener()
@@ -497,7 +491,7 @@ class FluentpillApp(QObject):
                 hint = " — audio conservado en recordings/" if SAVE_RECORDINGS else ""
             except Exception:
                 hint = ""
-            self.transcription_error.emit(f"{e}{hint}")
+            self.transcription_error.emit(f"No se pudo transcribir ({type(e).__name__}){hint}")
 
     def _settle_pill_after_no_paste(self, fallback_state: str):
         """Common tail for 'this dictation ended with nothing new to paste'
@@ -556,7 +550,7 @@ class FluentpillApp(QObject):
             with self.hotkey.suspended():
                 paste_text(combined)
             self.pill.set_state(PillWidget.STATE_DONE)
-            print(f"Pasted ({len(combined)} chars): {combined[:80]}{'...' if len(combined) > 80 else ''}")
+            print(f"Pasted ({len(combined)} chars)")
         except Exception as e:
             print(f"ERROR in paste: {e}")
             traceback.print_exc()
@@ -578,9 +572,9 @@ class FluentpillApp(QObject):
 
     @pyqtSlot(str, float, object)
     def _on_transcription_done(self, text: str, duration: float, audio_filename=None):
-        # DB insert and vocab-autolearn always run, per-dictation, regardless
-        # of whether pasting ends up held for a concurrent recording — only
-        # the PASTE is gated by the golden rule (point 1).
+        # History and passive learning are optional. Pasting and the English
+        # popup use the in-memory result even when history is off.
+        from config import SAVE_DICTATION_LOG, VOCAB_AUTOLEARN_ENABLED
         raw = self._last_raw_transcription or text
         english = self._pending_english  # set by the worker in English mode
         self._pending_english = None
@@ -597,11 +591,11 @@ class FluentpillApp(QObject):
                 audio_path=audio_filename,
                 language="en" if english else None,
             )
-            if english:
+            if english and row_id is not None:
                 n = self.db.insert_english_corrections(
                     row_id, english["corrections"], english.get("upgrade", ""))
                 print(f"[english] {n} correcciones")
-            print(f"Transcribed ({duration:.1f}s): {text[:80]}{'...' if len(text) > 80 else ''}")
+            print(f"Transcribed ({duration:.1f}s): {len(text)} chars")
         except Exception as e:
             print(f"ERROR saving transcription: {e}")
             traceback.print_exc()
@@ -609,11 +603,10 @@ class FluentpillApp(QObject):
         # Passive vocabulary learning — isolated so a failure here can't
         # affect the save above or the paste/toast/refine below.
         try:
-            from config import VOCAB_AUTOLEARN_ENABLED
-            if VOCAB_AUTOLEARN_ENABLED and self.dictionary is not None and not english:
+            if SAVE_DICTATION_LOG and VOCAB_AUTOLEARN_ENABLED and self.dictionary is not None and not english:
                 learned = self.dictionary.observe(raw, text)
                 if learned:
-                    print(f"[vocab] learned: {', '.join(learned)}")
+                    print(f"[vocab] learned: {len(learned)} words")
         except Exception as e:
             print(f"Vocab autolearn error: {e}")
 
@@ -674,7 +667,7 @@ class FluentpillApp(QObject):
             with self.hotkey.suspended():
                 paste_text(self._last_transcription)
             self.pill.set_state(PillWidget.STATE_DONE)
-            print(f"Re-pasted: {self._last_transcription[:80]}")
+            print("Re-pasted the last dictation")
 
     @pyqtSlot()
     def _on_raw_repaste(self):
@@ -684,7 +677,7 @@ class FluentpillApp(QObject):
             with self.hotkey.suspended():
                 paste_text(self._last_raw_transcription)
             self.pill.set_state(PillWidget.STATE_DONE)
-            print(f"Re-pasted RAW: {self._last_raw_transcription[:80]}")
+            print("Re-pasted the last raw dictation")
 
     @pyqtSlot(str, str)
     def _on_correction(self, original: str, corrected: str):
@@ -704,7 +697,7 @@ class FluentpillApp(QObject):
             self.dictionary.learn(original, corrected)
             added = [w for w in self.dictionary._vocabulary_words if w not in before]
             if added:
-                print(f"Vocabulary learned: {added}")
+                print(f"Vocabulary learned: {len(added)} words")
 
     @pyqtSlot(str)
     def _on_transcription_error(self, error: str):
@@ -730,7 +723,7 @@ class FluentpillApp(QObject):
             refined_text = refine_prompt(text)
             self.refinement_done.emit(text, refined_text)
         except Exception as e:
-            self.refinement_error.emit(str(e))
+            self.refinement_error.emit(type(e).__name__)
 
     @pyqtSlot(str, str)
     def _on_refinement_done(self, original: str, refined: str):
@@ -822,6 +815,18 @@ def main():
         print("fluentpill ya está corriendo — saliendo. Usa fluentpill.bat para reiniciar (mata la instancia previa).")
         return
 
+    app = QApplication(sys.argv)
+    app.setApplicationName("fluentpill")
+    app.setQuitOnLastWindowClosed(False)
+
+    from core.transcriber import Transcriber, TranscriptionConfigError
+    try:
+        transcriber = Transcriber()
+    except TranscriptionConfigError as error:
+        print(str(error), file=sys.stderr)
+        QMessageBox.critical(None, "fluentpill", str(error))
+        return 1
+
     # Fresh start (manual, fluentpill.bat, or Windows autostart) means the user
     # wants fluentpill running again — clear any "stopped on purpose" marker so
     # fluentpill-watchdog.ps1 doesn't mistake this session for one it should leave
@@ -843,20 +848,13 @@ def main():
     except Exception as e:
         print(f"[priority] boost skipped: {e}")
 
-    # PyQt6 has HiDPI scaling always-on by default; AA_EnableHighDpiScaling
-    # was removed from the API. Nothing to set here.
-    app = QApplication(sys.argv)
-    app.setApplicationName("fluentpill")
-    app.setQuitOnLastWindowClosed(False)
-
     # Allow Ctrl+C to kill the app
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
-    fluentpill = FluentpillApp()
+    fluentpill = FluentpillApp(transcriber)
     fluentpill.start()
-    
-    sys.exit(app.exec())
+    return app.exec()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

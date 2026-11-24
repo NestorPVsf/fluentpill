@@ -1,12 +1,27 @@
-"""Render the English panel offscreen with real rows from transcriptions.db.
+"""Render the English panel offscreen with sample text by default.
 
-Run: venv/Scripts/python.exe tools/capture_english_popup.py <db> <transcription_id> <out_dir>
-Reads the DB read-only. Writes english-popup.png (real rows) and
-english-popup-8.png (same rows repeated to 8, to show the scroll).
+Run: python tools/capture_english_popup.py <out_dir> [--from-db DB ID]
+With --from-db, reads the selected transcription and corrections read-only.
+Writes english-popup.png and english-popup-8.png (to show the scroll).
 """
+import argparse
 import os
 import sqlite3
 import sys
+from contextlib import closing
+from pathlib import Path
+
+parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+parser.add_argument("out_dir")
+parser.add_argument("--from-db", nargs=2, metavar=("DB", "ID"),
+                    help="Use a saved dictation instead of the synthetic sample.")
+args = parser.parse_args()
+if args.from_db:
+    db, tid = args.from_db
+    try:
+        tid = int(tid)
+    except ValueError:
+        parser.error("ID must be an integer")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -21,12 +36,12 @@ app = QApplication.instance() or QApplication([])
 
 
 def load(db, tid):
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    con.row_factory = sqlite3.Row
-    rows = [dict(r) for r in con.execute(
-        "select * from english_corrections where transcription_id=? order by id", (tid,))]
-    corrected = con.execute("select text from transcriptions where id=?", (tid,)).fetchone()
-    con.close()
+    uri = Path(db).resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as con:
+        con.row_factory = sqlite3.Row
+        rows = [dict(r) for r in con.execute(
+            "select * from english_corrections where transcription_id=? order by id", (tid,))]
+        corrected = con.execute("select text from transcriptions where id=?", (tid,)).fetchone()
     return rows, (corrected[0] if corrected else "")
 
 
@@ -50,10 +65,24 @@ def shot(panel, path, w=760, h=900):
     print(path, panel.width(), panel.height(), "scroll_max=", panel.scroll.verticalScrollBar().maximum())
 
 
-db, tid, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+out = args.out_dir
 os.makedirs(out, exist_ok=True)
-rows, corrected = load(db, tid)
-upgrade = next((r["upgrade"] for r in rows if r.get("upgrade")), "")
+if args.from_db:
+    rows, corrected = load(db, tid)
+    upgrade = next((r["upgrade"] for r in rows if r.get("upgrade")), "")
+else:
+    rows = [
+        {"original": "Yesterday I go", "better": "Yesterday I went",
+         "why": "La acción ocurrió en el pasado.", "type": "grammar"},
+        {"original": "to the library for study", "better": "to the library to study",
+         "why": "El infinitivo indica el propósito.", "type": "grammar"},
+        {"original": "I made a break", "better": "I took a break",
+         "why": "La expresión habitual es «take a break».", "type": "vocabulary"},
+        {"original": "before to go home", "better": "before going home",
+         "why": "Después de «before» se usa la forma en -ing.", "type": "grammar"},
+    ]
+    corrected = "Yesterday I went to the library to study. I took a break before going home."
+    upgrade = "I studied at the library yesterday and took a short break before heading home."
 panel = EnglishPopup()
 panel.show_result(rows, corrected, upgrade)
 shot(panel, os.path.join(out, "english-popup.png"))

@@ -10,7 +10,7 @@
     any other substring) against CommandLine.
 
     CommandLine is whatever string the caller used to launch the process:
-    fluentpill.bat runs `venv\Scripts\pythonw.exe main.py` with main.py RELATIVE,
+    fluentpill.bat runs `.venv\Scripts\pythonw.exe` with the path to main.py,
     so a CommandLine match against this repo's *absolute* main.py path never
     matched anything — fluentpill always looked dead to this script even while
     running fine (measured 2026-09-05: 0 processes found against 2 real
@@ -72,7 +72,9 @@
 
 $repoRoot = $PSScriptRoot
 $mainPyPath = Join-Path $repoRoot 'main.py'
-$pythonwExe = Join-Path $repoRoot 'venv\Scripts\pythonw.exe'
+$pythonwExe = Join-Path $repoRoot '.venv\Scripts\pythonw.exe'
+$legacyPythonwExe = Join-Path $repoRoot 'venv\Scripts\pythonw.exe'
+if (-not (Test-Path $pythonwExe)) { $pythonwExe = $legacyPythonwExe }
 
 # Data folder: fluentpill. If it does not exist yet but the pre-rename Howl
 # folder does (app not started since the rename), use the old one: creating
@@ -168,7 +170,7 @@ try {
     }
 
     $aliveProcesses = Get-CimInstance Win32_Process -Filter "Name = 'pythonw.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -eq $pythonwExe) }
+        Where-Object { $_.ExecutablePath -in @($pythonwExe, $legacyPythonwExe) }
 
     if ($aliveProcesses) {
         # This repo's venv pythonw.exe (the launcher — see .DESCRIPTION for

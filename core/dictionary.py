@@ -341,8 +341,7 @@ class Dictionary:
     def observe(self, raw_text: str, cleaned_text: str) -> list[str]:
         """Passive vocabulary learning from the raw-vs-cleaned diff.
 
-        Every dictation already stores `raw_text` (post-ASR, post-builtin
-        corrections) and `text` (post-cleaner) — no correction toast needed.
+        Called for normal dictations when history and passive learning are on.
         A word that shows up in `cleaned_text` but not in `raw_text`, passes
         the same content-word filter as `learn()`, AND passes
         `_passes_observe_filter` (stricter positional check — see comment

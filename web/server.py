@@ -2,7 +2,8 @@ import threading
 import os
 from flask import Flask, jsonify, render_template_string, send_from_directory, request
 from db.database import TranscriptionDB
-from config import DB_PATH, ASR_PRIMARY, OPENAI_API_KEY
+from config import DB_PATH
+from core.transcriber import TranscriptionConfigError, get_asr_provider
 
 app = Flask(__name__)
 app.config["JSON_AS_ASCII"] = False
@@ -2002,9 +2003,11 @@ HTML_TEMPLATE = """
 
 @app.route("/")
 def index():
-    # Same rule as core/transcriber.py: OpenAI leads only when configured and keyed.
-    provider = "openai" if ASR_PRIMARY == "openai" and OPENAI_API_KEY else "groq"
-    return render_template_string(HTML_TEMPLATE, asr_label=f"{provider} whisper")
+    try:
+        label = f"{get_asr_provider()} whisper"
+    except TranscriptionConfigError:
+        label = "Sin proveedor de dictado"
+    return render_template_string(HTML_TEMPLATE, asr_label=label)
 
 
 @app.route("/api/stats")

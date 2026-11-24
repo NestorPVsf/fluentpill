@@ -9,6 +9,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import config  # noqa: E402
 from db.database import TranscriptionDB  # noqa: E402
 from web.server import app  # noqa: E402
 
@@ -35,6 +36,7 @@ def client_for(path):
 
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    config.SAVE_DICTATION_LOG = True
     # --- 1. empty DB: empty lists, no error -----------------------------------
     empty = os.path.join(tmp, "empty.db")
     TranscriptionDB(empty)

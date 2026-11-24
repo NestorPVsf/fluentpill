@@ -110,7 +110,7 @@ def _call_openai(system: str, user: str, api_key: str, model: str, timeout: floa
             resp = client.chat.completions.create(**kwargs)
         return (resp.choices[0].message.content or "").strip() or None
     except Exception as e:
-        print(f"[english] provider=openai FAILED: {e}")
+        print(f"[english] provider=openai FAILED: {type(e).__name__}")
         return None
 
 
@@ -131,7 +131,7 @@ def _call_groq(system: str, user: str, api_key: str, model: str, timeout: float,
         resp = client.chat.completions.create(**kwargs)
         return (resp.choices[0].message.content or "").strip() or None
     except Exception as e:
-        print(f"[english] provider=groq FAILED: {e}")
+        print(f"[english] provider=groq FAILED: {type(e).__name__}")
         return None
 
 
@@ -164,5 +164,5 @@ def correct_english(text: str) -> dict:
                 return result
         print("[english] no usable correction — pasting the original")
     except Exception as e:  # never lose the dictation
-        print(f"[english] correction raised: {e!r}")
+        print(f"[english] correction raised: {type(e).__name__}")
     return fallback

@@ -25,8 +25,9 @@ REM removed on current Windows 11 builds. It failed silently here while the
 REM script still printed "fluentpill detenido.", so a stop left fluentpill running AND
 REM the stopped-by-user marker set, which in turn disarmed the watchdog.
 REM Same PowerShell replacement already applied to fluentpill.bat.)
-set "FLUENTPILL_PYTHONW=%~dp0venv\Scripts\pythonw.exe"
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"name='pythonw.exe'\" | Where-Object { $_.ExecutablePath -eq $env:FLUENTPILL_PYTHONW } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>&1
+set "FLUENTPILL_PYTHONW=%~dp0.venv\Scripts\pythonw.exe"
+set "FLUENTPILL_LEGACY_PYTHONW=%~dp0venv\Scripts\pythonw.exe"
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"name='pythonw.exe'\" | Where-Object { $_.ExecutablePath -in @($env:FLUENTPILL_PYTHONW, $env:FLUENTPILL_LEGACY_PYTHONW) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>&1
 REM Also kill any visible python instances running main.py
 REM Window title: current name and the old one (a pre-rename build may still run).
 taskkill /F /FI "WINDOWTITLE eq fluentpill" >nul 2>&1
@@ -34,7 +35,7 @@ taskkill /F /FI "WINDOWTITLE eq Howl" >nul 2>&1
 
 REM Verify before claiming success: re-check for a surviving process with
 REM this project's identity instead of printing "fluentpill detenido." unconditionally.
-powershell -NoProfile -Command "if (Get-CimInstance Win32_Process -Filter \"name='pythonw.exe'\" | Where-Object { $_.ExecutablePath -eq $env:FLUENTPILL_PYTHONW }) { exit 1 } else { exit 0 }"
+powershell -NoProfile -Command "if (Get-CimInstance Win32_Process -Filter \"name='pythonw.exe'\" | Where-Object { $_.ExecutablePath -in @($env:FLUENTPILL_PYTHONW, $env:FLUENTPILL_LEGACY_PYTHONW) }) { exit 1 } else { exit 0 }"
 if errorlevel 1 goto :still_running
 
 echo fluentpill detenido.

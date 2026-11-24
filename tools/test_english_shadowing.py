@@ -60,6 +60,7 @@ assert shadowing.feedback(S("a b", ""), "") == "0 · no se oyó nada"
 
 # ---- DB table: idempotent migration, insert ---------------------------------
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    config.SAVE_DICTATION_LOG = True
     path = os.path.join(tmp, "t.db")
     db = TranscriptionDB(path)
     TranscriptionDB(path)                               # second init must not fail

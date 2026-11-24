@@ -7,7 +7,8 @@ load_dotenv(os.path.join(_BASE_DIR, ".env"))
 load_dotenv(os.path.join(_BASE_DIR, ".env.local"), override=True)
 
 # Groq API
-GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 # whisper-large-v3 (full) over -turbo: noticeably better accuracy on fast,
 # rambling Spanish — turbo produced garbled fragments that no cleaner can fix.
 GROQ_MODEL = os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3")
@@ -27,14 +28,13 @@ OPENAI_TRANSCRIBE_FALLBACK = os.getenv("OPENAI_TRANSCRIBE_FALLBACK", "true").low
 # $0.0045/min vs $0.006), gpt-4o-transcribe, gpt-4o-mini-transcribe,
 # whisper-1 (legacy).
 OPENAI_TRANSCRIBE_MODEL = os.getenv("OPENAI_TRANSCRIBE_MODEL", "gpt-transcribe")
-# Which provider tries first. "openai" (default) tries OpenAI once, then falls
-# back to the Groq×N chain on failure. "groq" keeps the original order (Groq×N
-# first, OpenAI as cross-vendor fallback). Only takes effect if OPENAI_API_KEY
-# is set — otherwise Groq always goes first regardless of this setting.
-ASR_PRIMARY = os.getenv("ASR_PRIMARY", "openai").lower()
+# With no explicit preference, use OpenAI if keyed or Groq if it is the only key.
+ASR_PRIMARY = os.getenv("ASR_PRIMARY", "").strip().lower() or (
+    "groq" if GROQ_API_KEY and not OPENAI_API_KEY else "openai"
+)
 
 # Gemini API
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 
 # Audio
@@ -119,6 +119,9 @@ DOUBLE_TAP_INTERVAL = 0.4  # seconds for double-tap detection
 
 # Database
 DB_PATH = os.path.join(os.path.dirname(__file__), "transcriptions.db")
+# Opt in to dictation history, including English corrections, spoken practice
+# attempts and passive vocabulary suggestions. Explicit vocabulary edits still work.
+SAVE_DICTATION_LOG = os.getenv("SAVE_DICTATION_LOG", "false").lower() == "true"
 
 # Common Whisper misheard tech words (Spanglish → correct)
 # These are applied as post-processing after transcription
@@ -210,7 +213,6 @@ BUILTIN_CORRECTIONS = {
 #     (translates to English, invents mappings, ignores no-chatbot rule).
 GEMINI_CLEANER_MODEL = os.getenv("GEMINI_CLEANER_MODEL", "gemini-3.1-flash-lite")
 GEMINI_CLEANER_MODEL_LONG = os.getenv("GEMINI_CLEANER_MODEL_LONG", "gemini-3.5-flash")
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_CLEANER_MODEL = os.getenv("OPENAI_CLEANER_MODEL", "gpt-5.6-luna")
 OPENAI_CLEANER_MODEL_LONG = os.getenv("OPENAI_CLEANER_MODEL_LONG", "gpt-6.1-sol")
 # English mode (corrections + Explicame) stays on terra: gpt-6.1-sol leaves "upgrade" empty and takes ~9 s (2026-10-21).
@@ -299,8 +301,7 @@ GAME_MUTE_ENABLED = os.getenv("GAME_MUTE_ENABLED", "true").lower() == "true"
 HOTKEY_REGISTERHOTKEY = os.getenv("HOTKEY_REGISTERHOTKEY", "true").lower() == "true"
 
 # Passive vocabulary auto-learn (2026-08-24): with the correction toast OFF,
-# the dictionary needs another way to grow. Every dictation already stores
-# raw_text (post-ASR, post-builtin-corrections) and text (post-cleaner) — any
+# the dictionary needs another way to grow when history is enabled. Any
 # word that shows up in the cleaned transcript but not the raw one is a
 # candidate. Dictionary.observe() bumps it in vocab_candidates and only
 # promotes it into the real vocabulary (and the Whisper prompt) after
@@ -380,8 +381,8 @@ HEARTBEAT_INTERVAL_SECONDS = _validate_heartbeat_interval(os.getenv("HEARTBEAT_I
 WATCHDOG_STALE_SECONDS = float(os.getenv("WATCHDOG_STALE_SECONDS", str(15 * 60)))
 
 # Recording debug saves — optional feature to persist WAV files for diagnosis.
-# Set SAVE_RECORDINGS=false to disable; retention auto-cleans files older than N hours.
-SAVE_RECORDINGS = os.getenv("SAVE_RECORDINGS", "true").lower() == "true"
+# Set SAVE_RECORDINGS=true to enable; retention auto-cleans files older than N hours.
+SAVE_RECORDINGS = os.getenv("SAVE_RECORDINGS", "false").lower() == "true"
 RECORDINGS_RETENTION_HOURS = float(os.getenv("RECORDINGS_RETENTION_HOURS", "24"))
 
 # Base tech vocabulary for Whisper prompt (Spanglish support)
@@ -421,8 +422,8 @@ TECH_VOCABULARY = [
 
 # English practice mode (2026-10-20): a second chord that records like Ctrl+Space
 # but transcribes in English (Whisper language="en", no Spanish vocabulary
-# prompt), corrects grammar/vocabulary with an LLM and stores each correction in
-# SQLite so the user can study his own mistakes. Empty value = feature off.
+# prompt) and corrects grammar/vocabulary with an LLM. Corrections are saved
+# for later review when SAVE_DICTATION_LOG is enabled. Empty value = feature off.
 # Format: "ctrl+alt+space" (modifiers ctrl/alt/shift/win + space). Windows only
 # (RegisterHotKey); if the chord is taken the mode is disabled with a log line.
 ENGLISH_MODE_HOTKEY = os.getenv("ENGLISH_MODE_HOTKEY", "ctrl+alt+space").strip().lower()

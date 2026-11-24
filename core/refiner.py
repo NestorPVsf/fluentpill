@@ -1,11 +1,12 @@
-from google import genai
 from config import GEMINI_API_KEY, GEMINI_MODEL
 
 def refine_prompt(text: str) -> str:
     """Takes a raw transcribed text and refines it into a high-quality prompt."""
     if not GEMINI_API_KEY:
-        raise ValueError("GEMINI_API_KEY no configurada. Añádela en .env")
-        
+        raise ValueError("Para reformular, configura GEMINI_API_KEY en .env.local.")
+
+    from google import genai
+
     client = genai.Client(api_key=GEMINI_API_KEY)
     
     system_prompt = (

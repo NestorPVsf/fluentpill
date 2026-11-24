@@ -25,12 +25,12 @@ def status(method, path, host=None, **headers):
 assert status("get", "/") == 403, "bare Host without port"
 assert status("get", "/", host="127.0.0.1:5000") == 200
 assert status("get", "/", host="localhost:5000") == 200
-assert status("get", "/api/transcriptions", host="evil.com:5000") == 403
-assert status("get", "/api/transcriptions", host="evil.com") == 403
+assert status("get", "/api/transcriptions", host="example.invalid:5000") == 403
+assert status("get", "/api/transcriptions", host="example.invalid") == 403
 assert status("get", "/api/transcriptions", host="127.0.0.1:6000") == 403, "wrong port"
-assert status("get", "/api/transcriptions", host="127.0.0.1.evil.com:5000") == 403
-assert status("post", POST, host="evil.com:5000", Origin="http://evil.com:5000") == 403
-assert status("post", POST, host="127.0.0.1:5000", Origin="http://evil.com") == 403
+assert status("get", "/api/transcriptions", host="127.0.0.1.example.invalid:5000") == 403
+assert status("post", POST, host="example.invalid:5000", Origin="http://example.invalid:5000") == 403
+assert status("post", POST, host="127.0.0.1:5000", Origin="http://example.invalid") == 403
 assert status("post", POST, host="127.0.0.1:5000", Origin="null") == 403
 assert status("post", POST, host="127.0.0.1:5000", Origin=OWN) != 403, "own origin"
 assert status("post", POST, host="localhost:5000", Origin="http://localhost:5000") != 403
@@ -38,7 +38,7 @@ assert status("post", POST, host="127.0.0.1:5000") != 403, "no Origin (curl)"
 assert status("post", POST, host="127.0.0.1:5000", **{"Sec-Fetch-Site": "cross-site"}) == 403
 assert status("post", POST, host="127.0.0.1:5000", **{"Sec-Fetch-Site": "same-origin"}) != 403
 assert status("delete", "/api/transcriptions/older-than/99999", host="127.0.0.1:5000",
-              Origin="http://evil.com") == 403
+              Origin="http://example.invalid") == 403
 # Port comes from config, not hard-coded
 app.config["PANEL_PORT"] = 5001
 assert status("get", "/", host="127.0.0.1:5000") == 403

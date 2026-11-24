@@ -1,6 +1,7 @@
 """fluentpill - Voice-to-text desktop tool powered by Groq Whisper."""
 
 import os
+import sqlite3
 import sys
 import signal
 import threading
@@ -53,6 +54,41 @@ def _setup_logging() -> Path | None:
 
 
 _log_path = _setup_logging()
+
+
+def _maintain_local_storage(db) -> None:
+    from config import RECORDINGS_RETENTION_HOURS
+    from core.english_tts import cache_dir, cleanup_temporary_audio
+    from core.recordings import cleanup_old_recordings, recordings_dir
+
+    marker = Path(f"{db.db_path}.privacy-notice")
+    try:
+        if not marker.exists():
+            messages = []
+            if "SAVE_DICTATION_LOG" not in os.environ and db.has_saved_transcriptions():
+                messages.append(
+                    f"Hay dictados guardados en {db.db_path}. Pon SAVE_DICTATION_LOG=true "
+                    "para volver a verlos y borrarlos por antigüedad en el panel."
+                )
+            if "SAVE_RECORDINGS" not in os.environ:
+                for folder, label in ((recordings_dir(), "grabaciones del micrófono"),
+                                      (cache_dir(), "audios de voz en inglés")):
+                    if any(folder.glob("*.wav")):
+                        messages.append(
+                            f"Hay {label} en {folder}. Pon SAVE_RECORDINGS=true "
+                            "para volver a guardarlos o borra los WAV de esa carpeta."
+                        )
+            if messages:
+                marker.touch(exist_ok=False)
+                print("[privacidad] " + " ".join(messages))
+    except FileExistsError:
+        pass
+    except (OSError, sqlite3.Error) as e:
+        print(f"[privacidad] No se pudo comprobar el almacenamiento anterior. {e}")
+    finally:
+        cleanup_old_recordings(RECORDINGS_RETENTION_HOURS)
+        cleanup_temporary_audio()
+
 
 # Enable crash diagnostics — prints C-level traceback on segfault
 faulthandler.enable()
@@ -238,6 +274,7 @@ class FluentpillApp(QObject):
         from web.server import start_web_server
 
         self.db = TranscriptionDB()
+        _maintain_local_storage(self.db)
         self.dictionary = Dictionary(self.db)
         self.recorder = AudioRecorder()
         # Feed learned vocabulary to Whisper for better accuracy
@@ -267,15 +304,6 @@ class FluentpillApp(QObject):
         # — see core/sounds.py prewarm(). Never raises; fire-and-forget.
         from core.sounds import prewarm as _prewarm_sounds
         threading.Thread(target=_prewarm_sounds, daemon=True).start()
-
-        # Prune stale debug recordings at startup (defensive — never raises)
-        try:
-            from config import SAVE_RECORDINGS, RECORDINGS_RETENTION_HOURS
-            if SAVE_RECORDINGS:
-                from core.recordings import cleanup_old_recordings
-                cleanup_old_recordings(RECORDINGS_RETENTION_HOURS)
-        except Exception as e:
-            print(f"[recordings] Startup cleanup skipped: {e}")
 
         # Start web dashboard with dictionary + transcriber access (the
         # latter powers the history's re-transcribe action).
@@ -406,18 +434,19 @@ class FluentpillApp(QObject):
         # session (thread arg → signal) so the DB insert can link the
         # transcription to its audio for the dashboard's playback/re-transcribe
         # feature without racing a newer session.
+        from config import SAVE_RECORDINGS, RECORDINGS_RETENTION_HOURS
+        from core.recordings import cleanup_old_recordings, save_recording
+
         audio_filename = None
         try:
-            from config import SAVE_RECORDINGS, RECORDINGS_RETENTION_HOURS
             if SAVE_RECORDINGS:
-                from core.recordings import save_recording, cleanup_old_recordings
                 wav_data = wav_buffer.getvalue()  # does NOT move the read pointer
                 saved_path = save_recording(wav_data)
                 if saved_path:
                     audio_filename = saved_path.name
-                cleanup_old_recordings(RECORDINGS_RETENTION_HOURS)
         except Exception as e:
             print(f"[recordings] Save skipped (transcription continues): {e}")
+        cleanup_old_recordings(RECORDINGS_RETENTION_HOURS)
 
         thread = threading.Thread(
             target=self._transcribe_worker,

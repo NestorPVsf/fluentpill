@@ -95,8 +95,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     c = client_for(path)
     assert c.get("/api/english/stats?days=abc", base_url=HOST).status_code == 400
     assert c.get("/api/english/stats?days=-1", base_url=HOST).status_code == 400
-    assert c.get("/api/english/stats?days=7", base_url="http://evil.com:5000").status_code == 403
-    assert c.get("/api/english/stats?days=7", base_url="http://127.0.0.1.evil.com:5000").status_code == 403
+    assert c.get("/api/english/stats?days=7", base_url="http://example.invalid:5000").status_code == 403
+    assert c.get("/api/english/stats?days=7", base_url="http://127.0.0.1.example.invalid:5000").status_code == 403
     assert c.get("/api/english/stats?days=7", base_url="http://127.0.0.1:6000").status_code == 403
     assert c.get("/api/english/stats", base_url=HOST).status_code == 200  # default is 7 days
 

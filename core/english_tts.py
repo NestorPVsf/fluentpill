@@ -1,7 +1,7 @@
 """english_tts.py — native-voice audio for the English corrections panel.
 
-Blocking and Qt-free: synthesize(text) returns the path of a cached WAV,
-calling Gemini's speech generation only when the file is not on disk yet.
+Blocking and Qt-free: synthesize(text) returns a temporary WAV or, if
+SAVE_RECORDINGS is enabled, a WAV from the persistent cache.
 The panel runs it in a worker thread. Raises TtsError (with a short Spanish
 `hint` for the button tooltip); callers log it and carry on.
 """
@@ -10,8 +10,10 @@ import base64
 import hashlib
 import io
 import os
+import tempfile
 import uuid
 import wave
+from contextlib import suppress
 from pathlib import Path
 
 from core.lifecycle import appdata_dir
@@ -35,11 +37,32 @@ def _settings() -> dict:
         "style": config.ENGLISH_TTS_STYLE,
         "timeout": config.ENGLISH_TTS_TIMEOUT_SECONDS,
         "api_key": config.GEMINI_API_KEY,
+        "save_recordings": config.SAVE_RECORDINGS,
     }
 
 
 def cache_dir() -> Path:
     return appdata_dir() / "tts"
+
+
+def _temporary_dir() -> Path:
+    return Path(tempfile.gettempdir()) / "fluentpill-tts"
+
+
+def discard_temporary_audio(path: Path) -> None:
+    try:
+        if path.name.startswith("speech-") and path.parent == _temporary_dir():
+            path.unlink(missing_ok=True)
+    except OSError as e:
+        print(f"[english-tts] No se pudo borrar el audio temporal. {e}")
+
+
+def cleanup_temporary_audio() -> None:
+    try:
+        for path in _temporary_dir().glob("speech-*.wav"):
+            discard_temporary_audio(path)
+    except OSError as e:
+        print(f"[english-tts] No se pudo limpiar la carpeta temporal. {e}")
 
 
 def cache_key(text: str, model: str, voice: str, style: str = "") -> str:
@@ -120,22 +143,29 @@ def _to_wav(audio: bytes) -> bytes:
 
 
 def synthesize(text: str) -> Path:
-    """Path of the cached WAV for `text`, generating it when missing."""
+    """Generate a WAV for `text`, reusing persistent audio only when enabled."""
     text = (text or "").strip()[:MAX_CHARS]
     if not text:
         raise TtsError("empty text")
     cfg = _settings()
     if cfg["provider"] != "gemini":
         raise TtsError(f"unsupported provider {cfg['provider']!r}")
-    path = cache_path(text, cfg["model"], cfg["voice"], cfg["style"])
-    if path.is_file() and path.stat().st_size > 44:
-        return path
+    keep = cfg["save_recordings"]
+    if keep:
+        path = cache_path(text, cfg["model"], cfg["voice"], cfg["style"])
+        if path.is_file() and path.stat().st_size > 44:
+            return path
+    else:
+        path = _temporary_dir() / f"speech-{uuid.uuid4().hex}.wav"
     wav = _to_wav(_request_audio(text, cfg))
+    tmp = path.with_suffix(f".{uuid.uuid4().hex}.part") if keep else path
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f"{path.stem}.{uuid.uuid4().hex}.part")
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         tmp.write_bytes(wav)
-        os.replace(tmp, path)
+        if keep:
+            os.replace(tmp, path)
     except OSError as e:
-        raise TtsError(f"cache write failed: {e}") from e
+        with suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise TtsError(f"audio write failed: {e}") from e
     return path

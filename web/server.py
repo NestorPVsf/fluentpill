@@ -1,6 +1,8 @@
 import threading
 import os
 from flask import Flask, jsonify, render_template_string, send_from_directory, request
+import config
+from core.winhotkey import parse_chord
 from db.database import TranscriptionDB
 from config import DB_PATH
 from core.transcriber import TranscriptionConfigError, get_asr_provider
@@ -22,7 +24,7 @@ def _guard_host_and_origin():
     """Block DNS rebinding and cross-site writes against the local panel.
 
     - Host must be the loopback address the server really listens on; a
-      rebinding page reaches us with Host: evil.com:<port>.
+      rebinding page reaches us with Host: example.invalid:<port>.
     - On state-changing methods a present Origin must be one of our own
       origins, and Sec-Fetch-Site (if sent) must not be cross-site. A missing
       Origin is allowed: browsers always send it on cross-origin POSTs, so
@@ -1062,6 +1064,7 @@ HTML_TEMPLATE = """
                 </button>
             </div>
         </div>
+        {% if history_enabled %}
         <div class="tools-section">
             <div class="tools-label">limpieza historial</div>
             <div class="cleanup-form">
@@ -1079,6 +1082,7 @@ HTML_TEMPLATE = """
             </div>
             <div id="cleanup-result" class="cleanup-result"></div>
         </div>
+        {% endif %}
     </section>
 
     <!-- Vocabulary suggestions: passive candidates from the raw-vs-cleaned
@@ -1800,7 +1804,7 @@ HTML_TEMPLATE = """
     const cleanupSelect = document.getElementById('cleanup-select');
     const cleanupResult = document.getElementById('cleanup-result');
 
-    cleanupBtn.addEventListener('click', async function () {
+    cleanupBtn?.addEventListener('click', async function () {
         const days = parseInt(cleanupSelect.value, 10);
         if (!days || days < 1) return;
         const confirmMsg = 'borrar todas las transcripciones de más de ' + days + ' días? esto no se puede deshacer.';
@@ -1882,9 +1886,11 @@ HTML_TEMPLATE = """
         if (!s.dictations && !s.corrections) {
             const box = el('div', 'en-empty');
             box.appendChild(el('p', 'en-empty-title', 'Aún no hay dictados en inglés.'));
+            {% if english_shortcut %}
             const p = el('p');
-            p.append('Mantén ', el('kbd', '', 'Ctrl+Alt+Espacio'), ' y habla en inglés.');
+            p.append('Pulsa ', el('kbd', '', {{ english_shortcut | tojson }}), ', habla en inglés y vuelve a pulsar para terminar.');
             box.appendChild(p);
+            {% endif %}
             body.appendChild(box);
             return;
         }
@@ -2007,7 +2013,15 @@ def index():
         label = f"{get_asr_provider()} whisper"
     except TranscriptionConfigError:
         label = "Sin proveedor de dictado"
-    return render_template_string(HTML_TEMPLATE, asr_label=label)
+    shortcut = ""
+    if parse_chord(config.ENGLISH_MODE_HOTKEY):
+        names = {"ctrl": "Ctrl", "control": "Ctrl", "alt": "Alt",
+                 "shift": "Mayús", "win": "Win", "space": "Espacio"}
+        keys = [part.strip() for part in config.ENGLISH_MODE_HOTKEY.lower().split("+") if part.strip()]
+        shortcut = "+".join(names[key] for key in keys)
+    return render_template_string(
+        HTML_TEMPLATE, asr_label=label, history_enabled=config.SAVE_DICTATION_LOG, english_shortcut=shortcut,
+    )
 
 
 @app.route("/api/stats")
@@ -2213,6 +2227,8 @@ def reject_vocabulary_candidate(word: str):
 @app.route("/api/transcriptions/older-than/<int:days>", methods=["DELETE"])
 def delete_older_than(days: int):
     """Delete transcriptions older than N days. Returns count deleted."""
+    if not config.SAVE_DICTATION_LOG:
+        return jsonify({"error": "El historial está desactivado"}), 403
     if days < 0 or days > 3650:
         return jsonify({"error": "days must be 0-3650"}), 400
     db = TranscriptionDB()

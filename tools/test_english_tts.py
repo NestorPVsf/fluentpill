@@ -9,13 +9,13 @@ import sys
 import tempfile
 import time
 import wave
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Cache goes to a throwaway folder, never to the real %LOCALAPPDATA%\fluentpill\tts.
-_TMP = tempfile.mkdtemp(prefix="fluentpill-tts-test-")
-os.environ["LOCALAPPDATA"] = _TMP
+_TMP = tempfile.TemporaryDirectory(prefix="fluentpill-tts-test-")
 
 from PyQt6.QtCore import Qt  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
@@ -26,6 +26,9 @@ from ui.english_popup import EnglishPopup, PlayButton  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
 config.GEMINI_API_KEY = "test-key"
+config.SAVE_RECORDINGS = True
+english_tts.appdata_dir = lambda: Path(_TMP.name) / "fluentpill"
+english_tts._temporary_dir = lambda: Path(_TMP.name) / "fluentpill-tts"
 
 
 def pump(cond, timeout=3.0):
@@ -164,7 +167,8 @@ class FakePlayer:
         self.rate = rate
 
     def setSource(self, url):
-        self.sources.append(url.toLocalFile())
+        if not url.isEmpty():
+            self.sources.append(url.toLocalFile())
 
     def play(self):
         self.playing = True
@@ -177,16 +181,20 @@ class FakePlayer:
 fake = FakePlayer()
 panel.speaker._make_player = lambda: fake
 behaviour["resp"] = lambda: FakeResp(200, wav_bytes())
+config.SAVE_RECORDINGS = False
 panel.show_result(corr(2), "x", "x better")
 a, b, c = panel.play_buttons
 a.click()
 assert pump(lambda: a.state == "playing") and fake.playing and fake.sources[-1].endswith(".wav")
 assert a.toolTip() == "Parar"
+assert Path(fake.sources[-1]).is_file()
 b.click()
 assert pump(lambda: b.state == "playing")
 assert a.state == "idle", "pressing another play cuts the previous one"
+assert not Path(fake.sources[-2]).exists()
 b.click()
 assert b.state == "idle" and not fake.playing, "second press stops"
+assert not Path(fake.sources[-1]).exists()
 # a result that arrives after the user pressed stop is dropped
 calls_before = len(fake.sources)
 c.click()
@@ -196,6 +204,7 @@ assert c.state == "idle"
 time.sleep(0.2)
 app.processEvents()
 assert c.state == "idle" and len(fake.sources) == calls_before and not fake.playing
+assert not list(english_tts._temporary_dir().glob("*.wav"))
 # replacing the panel content silences it and leaves no stale button
 a.click()
 assert pump(lambda: a.state == "playing")
@@ -203,7 +212,13 @@ panel.show_result(corr(1), "x", "")
 assert not fake.playing and len(panel.play_buttons) == 1
 panel.play_buttons[0].click()
 assert pump(lambda: fake.playing)
+from PyQt6.QtMultimedia import QMediaPlayer
+panel.speaker._on_status(QMediaPlayer.MediaStatus.EndOfMedia)
+assert not fake.playing and not Path(fake.sources[-1]).exists()
+panel.play_buttons[0].click()
+assert pump(lambda: fake.playing)
 panel.hide()
 assert not fake.playing, "closing the panel stops the audio"
+assert not Path(fake.sources[-1]).exists()
 
 print("test_english_tts OK")

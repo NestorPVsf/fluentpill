@@ -102,6 +102,10 @@ class TranscriptionDB:
     # them queryable with the same schema, but hide history and skip writes
     # when disabled. English practice still gives live feedback, and manual
     # vocabulary entries remain available to the transcriber.
+    def has_saved_transcriptions(self) -> bool:
+        with sqlite3.connect(self.db_path) as conn:
+            return conn.execute("SELECT 1 FROM transcriptions LIMIT 1").fetchone() is not None
+
     def insert_english_shadowing(self, target: str, heard: str, score: int) -> None:
         if not config.SAVE_DICTATION_LOG:
             return
@@ -320,7 +324,7 @@ class TranscriptionDB:
 
     def delete_older_than_days(self, days: int) -> int:
         """Delete transcriptions older than N days. Returns count deleted."""
-        if days < 0:
+        if not config.SAVE_DICTATION_LOG or days < 0:
             return 0
         with sqlite3.connect(self.db_path) as conn:
             cur = conn.execute(

@@ -108,8 +108,7 @@ def _strip_fabricated_markdown(cleaned: str) -> str:
 
     Policy:
     - If the display text looks like a URL or domain (or is empty), drop the
-      whole `[X](Y)` block (likely fully hallucinated, e.g. the "coño →
-      www.mr.com.au" case from 2026-05-27).
+      whole `[X](Y)` block (e.g. a misheard filler turned into www.example.com).
     - Otherwise keep the display text and drop the parenthesized URL —
       preserves any meaning the display text carried.
     NEVER raises.
@@ -458,12 +457,11 @@ def _is_phantom(normalized: str) -> bool:
 def _normalize_for_phantom(s: str) -> str:
     """Lower-case, strip accents/punctuation, collapse spaces. For comparison only.
 
-    Punctuation between word characters (e.g. the dot in "Amara.org") is
-    converted to a space so "amara org" matches the list entry; leading/trailing
-    punctuation is simply dropped.
+    Punctuation between word characters (e.g. the dot in "example.org") is
+    converted to a space before matching. Leading and trailing punctuation
+    is dropped.
     """
-    # Replace punctuation that sits between two word chars with a space
-    # so "Amara.org" → "Amara org". Other punctuation (leading/trailing) is dropped.
+    # Replace punctuation that sits between two word chars with a space.
     s = re.sub(r"(?<=\w)[^\w\s](?=\w)", " ", s, flags=re.UNICODE)
     # Remove remaining non-word, non-space characters
     s = re.sub(r"[^\w\s]", "", s, flags=re.UNICODE)

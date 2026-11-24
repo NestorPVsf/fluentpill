@@ -380,8 +380,8 @@ HEARTBEAT_INTERVAL_SECONDS = _validate_heartbeat_interval(os.getenv("HEARTBEAT_I
 # warning, since fluentpill works fine standalone.
 WATCHDOG_STALE_SECONDS = float(os.getenv("WATCHDOG_STALE_SECONDS", str(15 * 60)))
 
-# Recording debug saves — optional feature to persist WAV files for diagnosis.
-# Set SAVE_RECORDINGS=true to enable; retention auto-cleans files older than N hours.
+# SAVE_RECORDINGS guarda los WAV del micrófono y conserva la voz en inglés.
+# La retención se aplica a los WAV del micrófono aunque el guardado esté apagado.
 SAVE_RECORDINGS = os.getenv("SAVE_RECORDINGS", "false").lower() == "true"
 RECORDINGS_RETENTION_HOURS = float(os.getenv("RECORDINGS_RETENTION_HOURS", "24"))
 

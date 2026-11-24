@@ -1,20 +1,17 @@
 """Serve the panel on a temporary port against a COPY of a database (for screenshots).
 
-Run: venv/Scripts/python.exe tools/serve_english_preview.py <db> <port> [--seed]
+Run: .venv/Scripts/python.exe tools/serve_english_preview.py <db> <port> [--seed]
   --seed  ignore <db> and build a temp DB full of repeated mistakes.
 Never touches the real panel on :5000 and never writes to <db>.
 """
 import os
-import shutil
 import sqlite3
 import sys
 import tempfile
+from contextlib import closing
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-import config  # noqa: E402
-from db.database import TranscriptionDB  # noqa: E402
-from web.server import app  # noqa: E402
 
 SEED = [
     # (original, better, why, type, days_ago)
@@ -34,27 +31,38 @@ SEED = [
 
 def main():
     db_arg, port = sys.argv[1], int(sys.argv[2])
-    tmp = tempfile.mkdtemp(prefix="fp-preview-")
-    path = os.path.join(tmp, "preview.db")
-    # The caller explicitly chose a database copy or synthetic history.
+    with tempfile.TemporaryDirectory(prefix="fp-preview-") as tmp:
+        serve_preview(Path(tmp) / "preview.db", db_arg, port, "--seed" in sys.argv)
+
+
+def serve_preview(path, db_arg, port, seed):
+    import config
+
+    # Set the default before the database and the panel import it.
+    config.DB_PATH = str(path)
     config.SAVE_DICTATION_LOG = True
-    if "--seed" in sys.argv:
+    from db.database import TranscriptionDB
+    from web.server import app
+
+    if seed:
         db = TranscriptionDB(path)
         for _ in range(9):
             db.insert("seeded english dictation", language="en")
         tid = db.insert("seeded english dictation", language="en")
         db.insert_english_corrections(tid, [{"original": o, "better": b, "why": w, "type": t}
                                             for o, b, w, t, _ in SEED])
-        with sqlite3.connect(path) as conn:
+        with closing(sqlite3.connect(path)) as conn, conn:
             for i, row in enumerate(SEED, start=1):
                 conn.execute("UPDATE english_corrections SET created_at = datetime('now', ?, ?) WHERE id = ?",
                              (f"-{row[4]} days", f"-{i * 7} minutes", i))
     else:
-        shutil.copyfile(db_arg, path)
-    app.config["DB_PATH"] = path
+        source = Path(db_arg).resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(source, uri=True)) as src, closing(sqlite3.connect(path)) as dst:
+            src.backup(dst)
     app.config["PANEL_PORT"] = port
     print(f"serving {path} on 127.0.0.1:{port}", flush=True)
     app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False)
 
 
-main()
+if __name__ == "__main__":
+    main()

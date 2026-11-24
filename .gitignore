@@ -2,6 +2,7 @@
 .env.local
 .env.*.local
 transcriptions.db
+transcriptions.db.privacy-notice
 corrections_backup_*.json
 *.orig
 __pycache__/

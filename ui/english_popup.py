@@ -12,6 +12,7 @@ import html
 import sys
 import threading
 import traceback
+from pathlib import Path
 
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen, QPolygonF
@@ -20,6 +21,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from core import english_tts
 from core.win_topmost import apply_noactivate_style, ensure_topmost
 from ui.english_shadowing import MicButton, Shadower
 
@@ -134,6 +136,7 @@ class Speaker(QObject):
         self._token = 0
         self._current = None
         self._player = None
+        self._path = ""
         self.rate = 1.0                         # 0.75 = slow voice (pitch is preserved by Qt)
         self._finished.connect(self._on_finished)
 
@@ -159,16 +162,21 @@ class Speaker(QObject):
             print("[english-tts] toggle failed (ignored):")
             traceback.print_exc()
 
-    def stop(self) -> None:
+    def stop(self, hint: str = "") -> None:
         """Cut whatever is generating or playing and reset its button."""
         self._token += 1                        # late results of older presses are dropped
         cur, self._current = self._current, None
+        path, self._path = self._path, ""
         try:
             if self._player is not None:
                 self._player.stop()
+                if path:
+                    self._player.setSource(QUrl())
         except Exception:
             pass
-        self._reset(cur)
+        if path:
+            english_tts.discard_temporary_audio(Path(path))
+        self._reset(cur, hint)
 
     @staticmethod
     def _reset(button, hint: str = "") -> None:
@@ -182,12 +190,16 @@ class Speaker(QObject):
     # -- worker thread: no widgets here, only the signal
     def _work(self, token: int, text: str) -> None:
         try:
-            from core import english_tts
             path = str(english_tts.synthesize(text))
-            self._finished.emit(token, path, "")
+            hint = ""
         except Exception as e:
             print(f"[english-tts] could not get audio: {e}")
-            self._finished.emit(token, "", getattr(e, "hint", "No se pudo generar el audio"))
+            path, hint = "", getattr(e, "hint", "No se pudo generar el audio")
+        try:
+            self._finished.emit(token, path, hint)
+        except RuntimeError:                    # speaker already deleted
+            if path:
+                english_tts.discard_temporary_audio(Path(path))
 
     def _make_player(self):
         from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -199,37 +211,38 @@ class Speaker(QObject):
         player.errorOccurred.connect(self._on_player_error)
         return player
 
-    def _fail(self, hint: str) -> None:
-        cur, self._current = self._current, None
-        self._reset(cur, hint)
-
     def _on_finished(self, token: int, path: str, hint: str) -> None:
         if token != self._token or self._current is None:
+            if path:
+                english_tts.discard_temporary_audio(Path(path))
             return                              # stopped or replaced meanwhile
         if not path:
-            self._fail(hint)
+            self.stop(hint)
             return
+        self._path = path
         try:
             if self._player is None:
                 self._player = self._make_player()
             self._player.setSource(QUrl.fromLocalFile(path))
+            if self._current is None:
+                return
             self._player.setPlaybackRate(self.rate)
             self._player.play()
-            self._current.set_state("playing")
+            if self._current is not None:
+                self._current.set_state("playing")
         except Exception as e:
             print(f"[english-tts] playback failed (ignored): {e}")
-            self._fail("No se pudo reproducir el audio")
+            self.stop("No se pudo reproducir el audio")
 
     def _on_status(self, status) -> None:
         from PyQt6.QtMultimedia import QMediaPlayer
         if status == QMediaPlayer.MediaStatus.EndOfMedia and self._current is not None:
-            self._token += 1
-            cur, self._current = self._current, None
-            self._reset(cur)
+            self.stop()
 
     def _on_player_error(self, _err, message: str = "") -> None:
-        print(f"[english-tts] player error (ignored): {message}")
-        self._fail("No se pudo reproducir el audio")
+        if self._current is not None:
+            print(f"[english-tts] player error (ignored): {message}")
+            self.stop("No se pudo reproducir el audio")
 
 
 class Explainer(QObject):

@@ -6,7 +6,7 @@ fluentpill es una aplicación de dictado para Windows. Usa un atajo para grabar,
 
 ## Instalación en Windows
 
-Necesitas Windows 10 u 11, Git, Python 3.12 o posterior, un micrófono y una clave de OpenAI o Groq. Abre el Símbolo del sistema (cmd) y sigue estos pasos.
+Necesitas Windows 10 u 11, Git, Python 3.12 o posterior, un micrófono y una clave de OpenAI o Groq. Marca **Add python.exe to PATH** en el instalador de Python. Después, abre el Símbolo del sistema (cmd) y sigue estos pasos.
 
 1. Clona el repositorio y entra en la carpeta.
 
@@ -64,7 +64,7 @@ Si configuras ambos proveedores de dictado, la aplicación puede recurrir al seg
 
 ## Práctica de inglés
 
-Pulsa **Ctrl+Alt+Espacio**, habla en inglés y vuelve a pulsar para terminar. fluentpill pega el texto corregido y muestra las correcciones y sus motivos en español. Desde el panel puedes repetir las frases en voz alta para recibir una puntuación o usar **Explícame** para ver una explicación.
+El atajo por defecto es **Ctrl+Alt+Espacio**. Púlsalo, habla en inglés y vuelve a pulsarlo para terminar. fluentpill pega el texto corregido y muestra las correcciones y sus motivos en español. Desde el panel puedes repetir las frases en voz alta para recibir una puntuación o usar **Explícame** para ver una explicación.
 
 Con una clave de Gemini puedes escuchar la frase corregida, también al 75 % de la velocidad. Si activas el historial, la pestaña de inglés del panel web muestra tus errores repetidos en los últimos 7 o 30 días, o desde el inicio.
 
@@ -105,18 +105,24 @@ La aplicación lee `.env` y después `.env.local` en la carpeta del repositorio.
 | `MAX_PENDING_PASTES` | Límite de textos pendientes de pegar durante otra grabación. |
 | `GAME_MUTE_ENABLED`, `HOTKEY_REGISTERHOTKEY` | Suspensión de atajos en pantalla completa y uso del registro de atajos de Windows para Ctrl+Espacio. |
 | `HEARTBEAT_INTERVAL_SECONDS`, `WATCHDOG_STALE_SECONDS` | Intervalo del registro de actividad y tiempo tras el que se avisa si el vigilante deja de dar señales. |
-| `SAVE_RECORDINGS`, `RECORDINGS_RETENTION_HOURS` | Con `SAVE_RECORDINGS=true` guarda WAV recientes del micrófono. Desactivado por defecto. Retención por defecto de 24 horas. |
+| `SAVE_RECORDINGS`, `RECORDINGS_RETENTION_HOURS` | Con `SAVE_RECORDINGS=true` guarda WAV del micrófono y conserva la voz en inglés. El guardado está desactivado por defecto. La retención de los WAV del micrófono es de 24 horas por defecto, aunque el guardado esté desactivado. |
 | `SAVE_DICTATION_LOG` | Con `true` guarda dictados, correcciones y repeticiones de inglés y sugerencias de vocabulario en SQLite. Desactivado por defecto. |
 
 Puedes ajustar las instrucciones de limpieza y corrección en los archivos de la carpeta `prompts/`.
 
 ## Privacidad
 
-El audio se envía al proveedor que transcribe. Si activas la limpieza o practicas inglés, los proveedores configurados reciben el texto necesario para esas funciones. El limpiador puede recibir el nombre y la categoría de la aplicación activa. Solo recibe el título de la ventana si activas `APP_CONTEXT_SEND_TITLE`. La voz en inglés envía la frase a Gemini y guarda el audio generado en una caché local.
+El audio se envía al proveedor que transcribe. Si activas la limpieza o practicas inglés, los proveedores configurados reciben el texto necesario para esas funciones. El limpiador puede recibir el nombre y la categoría de la aplicación activa. Solo recibe el título de la ventana si activas `APP_CONTEXT_SEND_TITLE`. La voz en inglés envía la frase a Gemini. Por defecto el WAV se borra al terminar la reproducción o en el siguiente arranque si queda un archivo temporal. Con `SAVE_RECORDINGS=true` se guarda en `%LOCALAPPDATA%\fluentpill\tts`.
 
-El historial está desactivado por defecto. El panel web muestra los apartados de historial vacíos mientras esté desactivado, incluso si ya hay datos guardados. La base de datos `transcriptions.db` está en la carpeta del repositorio. El vocabulario que añadas expresamente sigue disponible en SQLite y la práctica de inglés sigue dando resultados en pantalla.
+El historial está desactivado por defecto. El panel web muestra esos apartados vacíos y oculta el botón para borrar dictados mientras esté desactivado. La base de datos `transcriptions.db` está en la carpeta del repositorio. El vocabulario que añadas expresamente sigue disponible en SQLite y la práctica de inglés sigue dando resultados en pantalla.
 
-Los WAV del micrófono solo se guardan si activas `SAVE_RECORDINGS`, en `%LOCALAPPDATA%\fluentpill\recordings`. Activar o desactivar las opciones de guardado no borra los datos anteriores.
+Los WAV del micrófono solo se guardan si activas `SAVE_RECORDINGS`, en `%LOCALAPPDATA%\fluentpill\recordings`. La purga se aplica al arrancar y después de grabar un dictado.
+
+### Si ya lo usabas
+
+Si quedan dictados o audios guardados y falta la opción correspondiente, verás un aviso al arrancar en `%LOCALAPPDATA%\fluentpill\fluentpill.log`. Se emite una vez por base de datos y se marca en `transcriptions.db.privacy-notice`.
+
+Pon `SAVE_DICTATION_LOG=true` en `.env.local` para ver tus dictados y borrarlos por antigüedad en el panel. Para borrar la base entera, cierra fluentpill y elimina `transcriptions.db`. Eso borra también el vocabulario guardado y la práctica de inglés. Usa `SAVE_RECORDINGS=true` para volver a guardar audio. Puedes borrar manualmente los WAV antiguos de las carpetas `recordings` y `tts` indicadas arriba.
 
 Git ignora `.env.local`. Guarda ahí tus claves.
 

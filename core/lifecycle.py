@@ -27,7 +27,8 @@ _migration_note: str | None = None
 
 def _appdata_base() -> Path:
     if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+        local = os.environ.get("LOCALAPPDATA")
+        return Path(local) if local else Path.home() / "AppData" / "Local"
     return Path.home() / ".config"
 
 

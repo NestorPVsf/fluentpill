@@ -305,6 +305,7 @@ def main():
                    "TEMP": str(directory), "TMPDIR": str(directory)}
             if sys.platform == "win32":
                 env["SystemRoot"] = os.environ["SystemRoot"]
+                env["USERPROFILE"] = str(directory)
             result = subprocess.run(
                 [sys.executable, "-I", str(script), "--case", case, str(directory)],
                 env=env | settings, cwd=directory, stdout=subprocess.PIPE,

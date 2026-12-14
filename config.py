@@ -6,8 +6,18 @@ _BASE_DIR = os.path.dirname(__file__)
 load_dotenv(os.path.join(_BASE_DIR, ".env"))
 load_dotenv(os.path.join(_BASE_DIR, ".env.local"), override=True)
 
+def _credential(name):
+    value = os.getenv(name, "").strip()
+    if value.lower() == f"your_{name.lower()}_here":
+        return ""
+    return value
+
+
+WHISPER_PC_URL = os.getenv("WHISPER_PC_URL", "").strip()
+WHISPER_PC_TOKEN = _credential("WHISPER_PC_TOKEN")
+
 # Groq API
-GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_API_KEY = _credential("GROQ_API_KEY")
 # whisper-large-v3 (full) over -turbo: noticeably better accuracy on fast,
 # rambling Spanish — turbo produced garbled fragments that no cleaner can fix.
 GROQ_MODEL = os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3")
@@ -34,7 +44,7 @@ OPENAI_TRANSCRIBE_MODEL = os.getenv("OPENAI_TRANSCRIBE_MODEL", "gpt-transcribe")
 ASR_PRIMARY = os.getenv("ASR_PRIMARY", "openai").lower()
 
 # Gemini API
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_API_KEY = _credential("GEMINI_API_KEY")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 
 # Audio
@@ -210,7 +220,7 @@ BUILTIN_CORRECTIONS = {
 #     (translates to English, invents mappings, ignores no-chatbot rule).
 GEMINI_CLEANER_MODEL = os.getenv("GEMINI_CLEANER_MODEL", "gemini-3.1-flash-lite")
 GEMINI_CLEANER_MODEL_LONG = os.getenv("GEMINI_CLEANER_MODEL_LONG", "gemini-3.5-flash")
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_API_KEY = _credential("OPENAI_API_KEY")
 OPENAI_CLEANER_MODEL = os.getenv("OPENAI_CLEANER_MODEL", "gpt-5.6-luna")
 OPENAI_CLEANER_MODEL_LONG = os.getenv("OPENAI_CLEANER_MODEL_LONG", "gpt-6.1-sol")
 # English mode (corrections + Explicame) stays on terra: gpt-6.1-sol leaves "upgrade" empty and takes ~9 s (2026-10-21).

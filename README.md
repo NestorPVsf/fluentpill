@@ -61,7 +61,7 @@ Other things it does:
 - A microphone.
 - At least one API key. Which ones you need depends on what you use:
   - [Groq](https://console.groq.com/keys): transcription and text cleaning.
-  - [OpenAI](https://platform.openai.com/api-keys): transcription and text cleaning. It is the default transcriber when its key is set.
+  - [OpenAI](https://platform.openai.com/api-keys): transcription and text cleaning. It is the default cloud transcriber when its key is set.
   - [Google AI Studio (Gemini)](https://aistudio.google.com/apikey): text cleaning, and the native voice in English mode.
 
 macOS code paths from SFlow are still in the repository, but only Windows is tested and the English mode is Windows only.
@@ -93,6 +93,8 @@ Data and logs live in `%LOCALAPPDATA%\fluentpill`. If you used an older build, i
 
 ## Configuration
 
+Set both Whisper PC variables to try the private server first. Use the Tailscale endpoint in `.env.example` or HTTPS. If the connection takes over 1.8 seconds, the request fails or the response is invalid, FluentPill sends the same audio to the configured cloud providers. Example key placeholders count as unset. Text cleaning has its own cloud settings.
+
 Everything is read from environment variables, loaded from `.env` and then `.env.local` in the repository folder. `.env.example` lists them all. The ones you will touch first:
 
 | Variable | What it does |
@@ -100,8 +102,10 @@ Everything is read from environment variables, loaded from `.env` and then `.env
 | `GROQ_API_KEY` | Groq key (Whisper and the cleaner fallback) |
 | `OPENAI_API_KEY` | OpenAI key (transcription and cleaning) |
 | `GEMINI_API_KEY` | Gemini key (cleaning, and the English voice) |
+| `WHISPER_PC_URL` | Optional full transcription URL on a trusted private network |
+| `WHISPER_PC_TOKEN` | Matching bearer credential, kept in `.env.local` |
 | `WHISPER_LANGUAGE` | Language hint such as `es` or `en`. Leave empty to auto-detect |
-| `ASR_PRIMARY` | Which provider transcribes first: `openai` (default) or `groq` |
+| `ASR_PRIMARY` | Which cloud provider transcribes first: `openai` (default) or `groq` |
 | `CLEANER_ENABLED` | Set to `false` to paste the raw transcription without cleaning |
 | `ENGLISH_MODE_HOTKEY` | Chord for English mode. Empty turns the mode off |
 | `APP_CONTEXT_SEND_TITLE` | Off by default. When `true`, the window title is sent to the cleaner |
@@ -115,7 +119,7 @@ fluentpill has no server of its own. Your audio and text go straight from your c
 
 | What | Sent to |
 | --- | --- |
-| Your recorded audio | Groq or OpenAI, for transcription |
+| Your recorded audio | Whisper PC when configured, then OpenAI or Groq on failure |
 | The transcribed text, plus the name and category of the foreground app | Gemini, OpenAI or Groq, to clean it |
 | In English mode, your sentence | OpenAI or Groq for the corrections and the Explain lesson |
 | In English mode, the corrected sentence | Gemini, to generate the native voice |

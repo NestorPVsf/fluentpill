@@ -1,4 +1,4 @@
-"""Groq/OpenAI Whisper client with cross-vendor resilience.
+"""Optional Whisper PC, then the configured OpenAI/Groq chain.
 
 Resilience lesson (from studying Wispr Flow): a single ASR
 provider outage must not take dictation down — Flow logged 75+ cloud
@@ -20,8 +20,11 @@ for post-mortem.
 import io
 import time
 
+import httpx
 from groq import Groq
 from config import (
+    WHISPER_PC_URL,
+    WHISPER_PC_TOKEN,
     GROQ_API_KEY,
     GROQ_MODEL,
     WHISPER_LANGUAGE,
@@ -36,7 +39,7 @@ from config import (
 
 class Transcriber:
     def __init__(self):
-        self.client = Groq(api_key=GROQ_API_KEY, timeout=TRANSCRIBE_TIMEOUT_SECONDS)
+        self.client = Groq(api_key=GROQ_API_KEY, timeout=TRANSCRIBE_TIMEOUT_SECONDS) if GROQ_API_KEY else None
         self._whisper_prompt: str = ""
 
     def set_whisper_prompt(self, prompt: str):
@@ -57,9 +60,40 @@ class Transcriber:
         if len(data) < 100:
             return ""
 
+        if WHISPER_PC_URL and WHISPER_PC_TOKEN:
+            try:
+                return self._transcribe_pc(data, english)
+            except Exception as exc:
+                print(f"[transcriber] provider=whisper-pc FAILED: {type(exc).__name__}")
+
+        if not self.client:
+            if OPENAI_API_KEY and (ASR_PRIMARY == "openai" or OPENAI_TRANSCRIBE_FALLBACK):
+                return self._transcribe_openai(data, english)
+            raise RuntimeError("No transcription provider available")
         if ASR_PRIMARY == "openai" and OPENAI_API_KEY:
             return self._transcribe_openai_primary(data, english)
         return self._transcribe_groq_primary(data, english)
+
+    def _transcribe_pc(self, data: bytes, english: bool) -> str:
+        url = httpx.URL(WHISPER_PC_URL)
+        if url.scheme != "https" and not (
+            url.scheme == "http" and url.host in ("100.88.252.49", "127.0.0.1", "::1")
+        ):
+            raise ValueError("Whisper PC requires HTTPS or the private endpoint")
+        fields = self._common_kwargs(english)
+        fields.pop("file")
+        fields.update(model="whisper-1", response_format="json")
+        response = httpx.post(
+            url,
+            headers={"Authorization": f"Bearer {WHISPER_PC_TOKEN}"},
+            data=fields,
+            files={"file": ("recording.wav", data, "audio/wav")},
+            timeout=httpx.Timeout(TRANSCRIBE_TIMEOUT_SECONDS, connect=1.8),
+            follow_redirects=False,
+            trust_env=False,
+        )
+        response.raise_for_status()
+        return response.json()["text"].strip()
 
     def _transcribe_groq_primary(self, data: bytes, english: bool = False) -> str:
         last_error: Exception | None = None
@@ -69,7 +103,7 @@ class Transcriber:
                 return self._transcribe_groq(data, english)
             except Exception as e:
                 last_error = e
-                print(f"[transcriber] provider=groq attempt {attempt}/{attempts} FAILED: {e}")
+                print(f"[transcriber] provider=groq attempt {attempt}/{attempts} FAILED: {type(e).__name__}")
                 if attempt < attempts:
                     time.sleep(0.5 * attempt)
 
@@ -77,7 +111,7 @@ class Transcriber:
             try:
                 return self._transcribe_openai(data, english)
             except Exception as e:
-                print(f"[transcriber] provider=openai fallback FAILED: {e}")
+                print(f"[transcriber] provider=openai fallback FAILED: {type(e).__name__}")
                 last_error = e
 
         raise last_error if last_error else RuntimeError("transcription failed")
@@ -86,7 +120,7 @@ class Transcriber:
         try:
             return self._transcribe_openai(data, english)
         except Exception as e:
-            print(f"[transcriber] provider=openai (primary) FAILED: {e}")
+            print(f"[transcriber] provider=openai (primary) FAILED: {type(e).__name__}")
 
         last_error: Exception | None = None
         attempts = max(1, TRANSCRIBE_GROQ_ATTEMPTS)
@@ -95,7 +129,7 @@ class Transcriber:
                 return self._transcribe_groq(data, english)
             except Exception as e:
                 last_error = e
-                print(f"[transcriber] provider=groq attempt {attempt}/{attempts} FAILED: {e}")
+                print(f"[transcriber] provider=groq attempt {attempt}/{attempts} FAILED: {type(e).__name__}")
                 if attempt < attempts:
                     time.sleep(0.5 * attempt)
 
